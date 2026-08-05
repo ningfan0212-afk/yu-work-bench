@@ -1,0 +1,18 @@
+{
+  "envId": "fanyakeji-d5g9yhtsee003e5f6",
+  "framework": {
+    "name": "personal-workbench",
+    "plugins": {
+      "container": {
+        "use": "@cloudbase/framework-plugin-container",
+        "inputs": {
+          "serviceName": "personal-workbench",
+          "dockerfile": "Dockerfile",
+          "containerPort": 3000,
+          "uploadType": "binary",
+          "minNum": 1
+        }
+      }
+    }
+  }
+}

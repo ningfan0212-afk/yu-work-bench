@@ -1,0 +1,14 @@
+# 部署包排除项
+.venv
+.workbuddy
+node_modules
+server/data
+server/logs
+server/*.log
+*.cmd
+*.bat
+.git
+.gitignore
+Dockerfile
+.dockerignore
+DEPLOY.md
