@@ -3,7 +3,192 @@
 // 卡片：客户名+截止日角标、类别·批次、阶段徽章(可点→切到该阶段)、进度条、负责人+材料 1/3、材料清单(checkbox 即时 toggle)、备注、推进/回退/编辑/删除。
 // 勾完最后一个材料 → 自动弹"推进入下一阶段"确认框；取消勾选 → 删除线立即移除。
 import { api } from '../api.js';
-import { esc, openModal, icon, confirmDialog } from './util.js';
+import { esc, openModal, icon, confirmDialog, toast } from './util.js';
+
+// 材料按「类别 × 阶段」二维分布：每个阶段独立清单，进入对应阶段才看到对应材料。
+// 依据：政府申报项目各阶段实际工作产出（筹备→准备/规划；材料攻坚→证明/制度；
+// 审计财务→审计报告/归集表；系统申报→系统填报终版；评审核查→补充材料/核查；
+// 公示领证→公示异议/档案）。
+const MATERIAL_BY_STAGE = {
+  hightech: {
+    prepare: [
+      '高新技术企业认定申请书（初稿）',
+      '企业基本信息表',
+      '人员花名册（姓名/学历/专业/岗位）',
+      '知识产权梳理清单（已授权 + 在审）',
+      '研发项目规划草案（未来 3 年 RD 立项）',
+      '研发费用年度预算表',
+      '企业内部立项决议',
+    ],
+    material: [
+      '知识产权证明材料（专利证书 / 软著登记证书）',
+      '研发项目立项证明（RD 清单 + 立项报告）',
+      '科技成果转化证明材料（合同 / 发票 / 检测报告）',
+      '科技人员证明（学历证书 / 社保证明 / 劳动合同）',
+      '企业研究开发活动证明（研发管理制度 / 设备清单）',
+      '研发组织管理水平证明材料',
+      '企业职工人数统计表',
+      '企业资质证书（ISO / 行业资质）',
+    ],
+    audit: [
+      '近三个会计年度研发费用专项审计报告',
+      '高新技术产品（服务）收入专项审计报告',
+      '近三个会计年度财务审计报告',
+      '研发费用辅助账及归集表',
+      '近三个会计年度企业所得税年度纳税申报表',
+    ],
+    submit: [
+      '高新技术企业认定申请书（盖章终版）',
+      '系统填报数据终版（含全部附件）',
+      '系统填报截图（首页 / 列表页 / 附件清单）',
+      '附件上传完整性核对清单',
+      '真实性承诺书（签字盖章）',
+    ],
+    review: [
+      '评审专家反馈意见及补充材料清单',
+      '现场核查准备资料（原件 / 凭证 / 现场布置）',
+      'PPT 汇报材料（含核心指标 + 产品演示）',
+      '财务凭证原件备查',
+    ],
+    grant: [
+      '公示期异议应对材料',
+      '公示查询截图（官方平台）',
+      '证书领取登记表',
+      '档案归档清单（电子 + 纸质）',
+      '高新企业证后维护计划',
+    ],
+  },
+  zjtx: {
+    prepare: [
+      '专精特新中小企业申请书（初稿）',
+      '企业基本情况表',
+      '主导产品梳理清单（行业地位 / 市占率）',
+      '近三年经营数据统计',
+      '研发人员花名册',
+      '知识产权梳理清单',
+    ],
+    material: [
+      '知识产权证明材料（专利 / 软著 / 商标）',
+      '研发费用明细表及证明材料',
+      '主导产品情况说明（性能优势 / 市场占有率）',
+      '企业数字化水平评测结果',
+      '科技人员及研发人员占比说明（含社保证明）',
+      '企业荣誉资质证书',
+    ],
+    audit: [
+      '近两年财务审计报告',
+      '研发投入证明材料',
+      '主导产品收入专项审计',
+      '数字化评测佐证材料',
+    ],
+    submit: [
+      '专精特新中小企业申请书（盖章终版）',
+      '系统填报数据终版',
+      '系统截图（首页 / 附件清单）',
+      '真实性承诺书（签字盖章）',
+    ],
+    review: [
+      '评审反馈意见及补充材料',
+      '现场核查准备资料',
+      'PPT 汇报材料',
+      '财务凭证原件备查',
+    ],
+    grant: [
+      '公示期异议应对材料',
+      '公示查询截图',
+      '证书领取登记表',
+      '档案归档清单',
+      '证后维护与复核准备',
+    ],
+  },
+  techsme: {
+    prepare: [
+      '科技型中小企业信息表（初稿）',
+      '企业基本信息表',
+      '人员花名册',
+      '知识产权梳理清单',
+      '研发费用情况摸底表',
+    ],
+    material: [
+      '科技型中小企业信息表（系统在线填报）',
+      '企业营业执照副本',
+      '职工人数及研发人员占比说明',
+      '知识产权证明材料（如有）',
+    ],
+    audit: [
+      '上年度财务报表',
+      '研发费用辅助账',
+      '研发费用归集表',
+      '近一年社保证明',
+    ],
+    submit: [
+      '系统填报终版（在线填报确认）',
+      '系统截图',
+      '真实性承诺书',
+    ],
+    review: [
+      '评价机构反馈材料',
+      '补充资料',
+      '财务凭证原件',
+    ],
+    grant: [
+      '入库查询截图',
+      '档案归档清单',
+      '下一年度评价准备',
+    ],
+  },
+  subsidy: {
+    prepare: [
+      '项目申报书 / 资金申请报告（初稿）',
+      '企业基本信息表',
+      '项目基本情况表',
+      '申报条件自查表',
+      '前期调研材料',
+    ],
+    material: [
+      '项目可行性研究报告',
+      '项目实施方案',
+      '项目投资计划明细',
+      '前期工作证明材料（立项 / 备案 / 批复）',
+      '项目相关合同 / 协议',
+    ],
+    audit: [
+      '近两年财务审计报告',
+      '项目投资证明材料（合同 / 发票 / 付款凭证）',
+      '项目专项审计报告',
+      '企业纳税证明',
+      '社保缴纳证明',
+    ],
+    submit: [
+      '项目申报书 / 资金申请报告（盖章终版）',
+      '系统填报数据终版',
+      '附件上传核对清单',
+      '真实性承诺书',
+    ],
+    review: [
+      '评审反馈及补充材料',
+      '现场核查准备资料',
+      '答辩 PPT',
+      '佐材料原件',
+    ],
+    grant: [
+      '公示期异议应对材料',
+      '公示查询截图',
+      '资金拨付确认',
+      '项目档案归档',
+      '项目验收准备材料',
+    ],
+  },
+  other: {
+    prepare: ['项目申请书（初稿）','企业基本信息表','前期调研材料'],
+    material: ['项目相关证明材料','佐证材料汇总'],
+    audit: ['财务相关证明','审计报告（如需）'],
+    submit: ['项目申请书（盖章终版）','系统填报数据','承诺书'],
+    review: ['评审反馈材料','补充资料'],
+    grant: ['公示截图','档案归档','证书领取'],
+  },
+};
+const DEFAULT_MAT_LIMIT = 5; // 卡片默认展示材料条数，超出显示「展开全部」
 
 // 项目类别 → 阶段模板。key 统一，label 个性化。
 const CATEGORIES = {
@@ -100,12 +285,14 @@ let filterCat = '';         // '' = 全部
 let filterStage = '';       // '' = 全部
 let searchTerm = '';
 let viewMode = 'list';      // 'list' | 'summary'
+const expandedMats = new Set(); // 已展开全部材料的项目 id
 
 function cardHtml(it) {
   const cat = catOf(it.category);
   const prog = Number(it.progress) || 0;
-  const mats = materialsDone(it.materials);
-  const canAdvance = materialsAllDone(it.materials) && nextStageKey(it.stage) != null && prog < 100;
+  const curList = it.materialsByStage?.[it.stage] || it.materials || [];
+  const mats = materialsDone(curList);
+  const canAdvance = materialsAllDone(curList) && nextStageKey(it.stage) != null && prog < 100;
   const canRollback = prevStageKey(it.stage) != null;
   return `<div class="task proj-card" style="--cat:${cat.color}">
     <div class="card-head">
@@ -122,17 +309,35 @@ function cardHtml(it) {
       <span>${icon('user', 'btn-ico')} ${esc(it.owner || '—')}</span>
       <span>${icon('checkCircle', 'btn-ico')} ${esc(mats || '—')}</span>
     </div>
-    ${it.materials && it.materials.length ? `
+    ${(it.materialsByStage?.[it.stage] || it.materials || []).length ? (() => {
+      const list = it.materialsByStage?.[it.stage] || it.materials || [];
+      const expanded = expandedMats.has(it.id);
+      const visible = expanded ? list : list.slice(0, DEFAULT_MAT_LIMIT);
+      const hidden = list.length - visible.length;
+      return `
       <div class="mat-block">
-        <div class="mat-head">材料清单 <span class="mat-count" data-matcount="${it.id}">${esc(mats)}</span></div>
+        <div class="mat-head">材料清单 <span class="mat-count" data-matcount="${it.id}">${esc(mats)}</span>
+          <button class="mat-add" data-addmat="${it.id}" title="添加新材料">${icon('plus', 'btn-ico')}添加</button>
+        </div>
         <div class="mat-list">
-          ${it.materials.map((m, i) => `
+          ${visible.map((m, i) => `
             <label class="mat-item">
               <input type="checkbox" data-mat="${it.id}" data-idx="${i}" ${m.done ? 'checked' : ''}/>
               <span class="${m.done ? 'done' : ''}">${esc(m.name)}</span>
+              <button class="mat-del" data-delmat="${it.id}" data-idx="${i}" title="删除该材料">×</button>
             </label>`).join('')}
         </div>
-      </div>` : ''}
+        ${list.length > DEFAULT_MAT_LIMIT ? `
+          <button class="mat-toggle" data-toggle-mats="${it.id}">${icon(expanded ? 'chevronUp' : 'chevronDown', 'btn-ico')}${expanded ? '收起' : '展开全部（' + list.length + ' 项）'}</button>
+        ` : ''}
+      </div>`;
+    })() : `
+      <div class="mat-block">
+        <div class="mat-head">材料清单 <span class="mat-count">0/0</span>
+          <button class="mat-add" data-addmat="${it.id}" title="添加新材料">${icon('plus', 'btn-ico')}添加</button>
+        </div>
+        <div class="mat-empty">暂无材料，点击「添加」补充</div>
+      </div>`}
     ${it.note ? `<div class="card-note">${esc(it.note)}</div>` : ''}
     <div class="task-actions stage-actions">
       ${canAdvance ? `<button class="btn primary sm" data-advance="${it.id}">${icon('arrowRight', 'btn-ico')}推进入下一阶段</button>` : ''}
@@ -147,26 +352,63 @@ function cardHtml(it) {
 
 function openProjectModal(it, view, actions, ctx) {
   const isEdit = !!it;
+  const initCat = it ? it.category : (filterCat || 'hightech');
+  const initStage = it ? it.stage : 'prepare';
+  // 模板按 (cat, stage) 取字符串版
+  const tpl = (cat, stage) => (MATERIAL_BY_STAGE[cat]?.[stage] || []).map(n => '[ ] ' + n).join('\n');
+  // 编辑模式：显示当前阶段已存材料；新建模式：显示当前类别+阶段模板
+  const materialsVal = (cat, stage) => {
+    if (isEdit) return materialsToText(it.materialsByStage?.[stage] || it.materials || []);
+    return tpl(cat, stage);
+  };
   openModal({
     title: isEdit ? '编辑申报项目' : '新建申报项目',
     submitText: isEdit ? '保存' : '创建',
     fields: [
       { name: 'client', label: '客户企业', placeholder: '如：深圳市XX科技有限公司', value: it ? it.client : '' },
-      { name: 'category', label: '项目类别', type: 'select', options: CAT_LIST, value: it ? it.category : (filterCat || 'hightech') },
+      { name: 'category', label: '项目类别', type: 'select', options: CAT_LIST, value: initCat,
+        onChange: (val, select) => {
+          // 类别切换 → 同步刷新当前阶段的材料 textarea（编辑模式显示数据；新建模式显示模板）
+          const ta = select.closest('.modal-body').querySelector('[name="materials"]');
+          const stEl = select.closest('.modal-body').querySelector('[name="stage"]');
+          if (ta && stEl) ta.value = materialsVal(val, stEl.value);
+        } },
       { name: 'name', label: '项目名称（留空按类别+批次生成）', placeholder: '如：2026年高新技术企业认定', value: it ? it.name : '' },
       { name: 'batch', label: '申报批次 / 年度', placeholder: '如：2026 第一批', value: it ? it.batch : '' },
-      { name: 'stage', label: '当前阶段', type: 'select', options: STAGE_KEYS.map(k => ({ value: k, label: STAGE_TAB_LABEL[k] })), value: it ? it.stage : 'prepare' },
+      { name: 'stage', label: '当前阶段（材料清单按阶段分布）', type: 'select', options: STAGE_KEYS.map(k => ({ value: k, label: STAGE_TAB_LABEL[k] })), value: initStage,
+        onChange: (val, select) => {
+          // 切阶段 → 切到该阶段材料
+          const ta = select.closest('.modal-body').querySelector('[name="materials"]');
+          const catEl = select.closest('.modal-body').querySelector('[name="category"]');
+          if (ta && catEl) ta.value = materialsVal(catEl.value, val);
+        } },
       { name: 'progress', label: '整体进度 (%)', type: 'number', value: it ? it.progress : 0 },
       { name: 'owner', label: '负责人', value: it ? it.owner : '' },
       { name: 'due', label: '关键截止日', type: 'date', value: it ? it.due : '' },
-      { name: 'materials', label: '材料清单（每行一项，行首 [x] 表示已完成）', type: 'textarea', rows: 5, value: it ? materialsToText(it.materials) : '' },
+      { name: 'materials', label: '材料清单（仅当前阶段；每行一项，行首 [x] 表示已完成；其它阶段材料在项目卡片切换阶段后显示）', type: 'textarea', rows: 8, value: materialsVal(initCat, initStage) },
       { name: 'note', label: '备注', type: 'textarea', rows: 2, value: it ? it.note : '' },
     ],
     onSubmit: async (v) => {
+      const curStageList = parseMaterials(v.materials);
+      let materialsByStage;
+      if (isEdit && it.materialsByStage) {
+        // 编辑模式：保留其它阶段数据，仅更新当前阶段
+        materialsByStage = Object.assign({}, it.materialsByStage, { [v.stage]: curStageList });
+      } else if (isEdit && it.materials) {
+        // 旧数据迁移：旧平铺数组归到「提交阶段」（v.stage 是用户最后选的阶段）
+        materialsByStage = { prepare: [], material: [], audit: [], submit: [], review: [], grant: [] };
+        materialsByStage[v.stage] = curStageList;
+      } else {
+        // 新建模式：所有阶段都按类别初始化（done 全部 false）
+        materialsByStage = STAGE_KEYS.reduce((m, k) => {
+          m[k] = (MATERIAL_BY_STAGE[v.category]?.[k] || []).map(n => ({ name: n, done: false }));
+          return m;
+        }, {});
+      }
       const payload = {
         client: v.client, category: v.category, name: v.name, batch: v.batch,
         stage: v.stage, progress: Number(v.progress) || 0, owner: v.owner, due: v.due,
-        materials: parseMaterials(v.materials), note: v.note,
+        materialsByStage, note: v.note,
       };
       if (isEdit) await api('/projects/' + it.id, { method: 'PUT', body: payload });
       else await api('/projects', { method: 'POST', body: payload });
@@ -175,36 +417,37 @@ function openProjectModal(it, view, actions, ctx) {
   });
 }
 
-// 推进到下一阶段：弹确认 → 写入新 stage、进度 0、materials 全置 false（不丢条目，状态归零）
+// 推进到下一阶段：弹确认 → 写入新 stage、进度 0、新阶段材料按类别模板初始化（其它阶段数据保留）
 function advanceStage(it, view, actions, ctx) {
   const next = nextStageKey(it.stage);
   if (!next) return;
   const nextLabel = stageLabel(it.category, next);
-  const total = (it.materials || []).length;
+  const nextMats = (MATERIAL_BY_STAGE[it.category]?.[next] || []).map(n => ({ name: n, done: false }));
   confirmDialog({
     title: '推进到下一阶段？',
-    message: '「' + (it.client || it.name) + '」将进入「' + nextLabel + '」阶段。\n· 当前进度归零（0%）\n· 材料清单保留 ' + total + ' 项，但全部重置为未完成（请按新阶段材料清单逐项核对）。',
+    message: '「' + (it.client || it.name) + '」将进入「' + nextLabel + '」阶段。\n· 当前进度归零（0%）\n· 新阶段材料清单已按类别自动初始化（' + nextMats.length + ' 项，全部未完成），其它阶段数据保留。',
     okText: '确定推进',
     onOk: async () => {
-      const resetMats = (it.materials || []).map(m => ({ name: m.name, done: false }));
-      await api('/projects/' + it.id, { method: 'PUT', body: { stage: next, progress: 0, materials: resetMats } });
+      const mbs = Object.assign({}, it.materialsByStage || {}, { [next]: nextMats });
+      await api('/projects/' + it.id, { method: 'PUT', body: { stage: next, progress: 0, materialsByStage: mbs } });
       render(view, actions, ctx);
     },
   });
 }
 
-// 回退到上一阶段
+// 回退到上一阶段：进度归零，原阶段材料按类别模板重新初始化
 function rollbackStage(it, view, actions, ctx) {
   const prev = prevStageKey(it.stage);
   if (!prev) return;
   const prevLabel = stageLabel(it.category, prev);
+  const prevMats = (MATERIAL_BY_STAGE[it.category]?.[prev] || []).map(n => ({ name: n, done: false }));
   confirmDialog({
     title: '回退到上一阶段？',
-    message: '「' + (it.client || it.name) + '」将回到「' + prevLabel + '」阶段。\n· 当前进度归零（0%）\n· 材料清单全部重置为未完成。',
+    message: '「' + (it.client || it.name) + '」将回到「' + prevLabel + '」阶段。\n· 当前进度归零（0%）\n· 该阶段材料清单已按类别重新初始化（' + prevMats.length + ' 项，全部未完成），其它阶段数据保留。',
     okText: '确定回退',
     onOk: async () => {
-      const resetMats = (it.materials || []).map(m => ({ name: m.name, done: false }));
-      await api('/projects/' + it.id, { method: 'PUT', body: { stage: prev, progress: 0, materials: resetMats } });
+      const mbs = Object.assign({}, it.materialsByStage || {}, { [prev]: prevMats });
+      await api('/projects/' + it.id, { method: 'PUT', body: { stage: prev, progress: 0, materialsByStage: mbs } });
       render(view, actions, ctx);
     },
   });
@@ -221,6 +464,51 @@ function confirmDelete(id, view, actions, ctx, items) {
     danger: true,
     onOk: async () => {
       await api('/projects/' + id, { method: 'DELETE' });
+      render(view, actions, ctx);
+    },
+  });
+}
+
+// 添加新材料：卡片「+添加」→ 单字段弹窗 → 追加到项目当前阶段 materials
+function addMaterial(id, view, actions, ctx, items) {
+  const it = items.find(x => String(x.id) === id); if (!it) return;
+  openModal({
+    title: '添加材料',
+    submitText: '添加',
+    fields: [
+      { name: 'name', label: '材料名称', placeholder: '如：2026年度财务审计报告' },
+    ],
+    onSubmit: async (v) => {
+      const n = (v.name || '').trim();
+      if (!n) throw new Error('材料名称不能为空');
+      const mbs = it.materialsByStage || (it.materialsByStage = { prepare: [], material: [], audit: [], submit: [], review: [], grant: [] });
+      const mats = mbs[it.stage] || (mbs[it.stage] = []);
+      if (mats.some(m => m.name === n)) throw new Error('该材料已在「' + STAGE_TAB_LABEL[it.stage] + '」清单中');
+      mats.push({ name: n, done: false });
+      await api('/projects/' + id, { method: 'PUT', body: { materialsByStage: mbs } });
+      toast('已添加：' + n, 'ok');
+      render(view, actions, ctx);
+    },
+  });
+}
+
+// 删除单项材料：二次确认后从当前阶段清单移除
+function removeMaterial(btn, view, actions, ctx, items) {
+  const id = btn.dataset.delmat, idx = Number(btn.dataset.idx);
+  const it = items.find(x => String(x.id) === id); if (!it) return;
+  const mbs = it.materialsByStage || {};
+  const mats = mbs[it.stage] || [];
+  const name = mats[idx] ? mats[idx].name : '';
+  if (!name) return;
+  confirmDialog({
+    title: '删除该材料？',
+    message: '将从「' + (it.client || it.name) + '」的「' + STAGE_TAB_LABEL[it.stage] + '」阶段材料清单中移除：' + name,
+    okText: '删除',
+    danger: true,
+    onOk: async () => {
+      mats.splice(idx, 1);
+      mbs[it.stage] = mats;
+      await api('/projects/' + id, { method: 'PUT', body: { materialsByStage: mbs } });
       render(view, actions, ctx);
     },
   });
@@ -490,14 +778,14 @@ function bindListEvents(view, actions, ctx, allItems) {
     b.onclick = () => { const it = allItems.find(x => String(x.id) === b.dataset.rollback); rollbackStage(it, view, actions, ctx); };
   });
   // 材料勾选：即时同步删除线 + 同步推进按钮可见性 + 勾完最后一个自动弹"推进"确认框
-  view.querySelectorAll('[data-mat]').forEach(cb => {
-    cb.onchange = async () => {
+  view.querySelectorAll('[data-mat]').forEach(cb => {    cb.onchange = async () => {
       const id = cb.dataset.mat, idx = Number(cb.dataset.idx);
       const it = allItems.find(x => String(x.id) === id); if (!it) return;
-      const before = materialsAllDone(it.materials);
-      it.materials = it.materials || [];
-      it.materials[idx] = Object.assign({}, it.materials[idx], { done: cb.checked });
-      const after = materialsAllDone(it.materials);
+      const mbs = it.materialsByStage || (it.materialsByStage = { prepare: [], material: [], audit: [], submit: [], review: [], grant: [] });
+      const list = mbs[it.stage] || (mbs[it.stage] = []);
+      const before = materialsAllDone(list);
+      list[idx] = Object.assign({}, list[idx], { done: cb.checked });
+      const after = materialsAllDone(list);
 
       // 1) 同步删除线
       const span = cb.parentElement.querySelector('span');
@@ -505,13 +793,13 @@ function bindListEvents(view, actions, ctx, allItems) {
       // 2) 同步推进按钮可见性
       const adv = view.querySelector('[data-advance="' + id + '"]');
       if (adv) {
-        const canAdv = materialsAllDone(it.materials) && nextStageKey(it.stage) != null && Number(it.progress) < 100;
+        const canAdv = materialsAllDone(list) && nextStageKey(it.stage) != null && Number(it.progress) < 100;
         adv.style.display = canAdv ? '' : 'none';
       }
       // 3) 持久化
-      try { await api('/projects/' + id, { method: 'PUT', body: { materials: it.materials } }); } catch (e) {}
+      try { await api('/projects/' + id, { method: 'PUT', body: { materialsByStage: mbs } }); } catch (e) {}
       const counter = view.querySelector('[data-matcount="' + id + '"]');
-      if (counter) counter.textContent = materialsDone(it.materials);
+      if (counter) counter.textContent = materialsDone(list);
 
       // 4) 勾完最后一个材料 → 弹"推进"确认框
       if (!before && after && nextStageKey(it.stage) && Number(it.progress) < 100) {
@@ -522,6 +810,22 @@ function bindListEvents(view, actions, ctx, allItems) {
   // 卡片上的阶段徽章 → 切到该阶段 tab
   view.querySelectorAll('[data-jump-stage]').forEach(el => {
     el.onclick = (e) => { e.stopPropagation(); filterStage = el.dataset.jumpStage; render(view, actions, ctx); };
+  });
+  // 添加材料
+  view.querySelectorAll('[data-addmat]').forEach(b => {
+    b.onclick = () => addMaterial(b.dataset.addmat, view, actions, ctx, allItems);
+  });
+  // 删除材料（阻止 label 默认触发 checkbox）
+  view.querySelectorAll('[data-delmat]').forEach(b => {
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); removeMaterial(b, view, actions, ctx, allItems); };
+  });
+  // 展开 / 收起材料清单
+  view.querySelectorAll('[data-toggle-mats]').forEach(b => {
+    b.onclick = () => {
+      const id = b.dataset.toggleMats;
+      if (expandedMats.has(id)) expandedMats.delete(id); else expandedMats.add(id);
+      render(view, actions, ctx);
+    };
   });
 }
 

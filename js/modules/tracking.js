@@ -70,12 +70,14 @@ function visible() {
   } else if (filterStatus === 'closed') {
     list = list.filter(it => { const r = remainMs(it.due); return r != null && r <= 0; });
   } else if (filterStatus === 'recent') {
-    list = list.filter(it => it.region || it.id); // 所有
+    list = list.filter(it => it.region || it.id);
   }
 
   return list.sort((a, b) => {
-    // "最近更新"按 ID 倒序（最新插入在前），其他按截止日升序
-    if (filterStatus === 'recent') return (b.id || '').localeCompare(a.id || '');
+    // "最近更新"按更新时间倒序，旧数据没有更新时间时回退到 ID
+    if (filterStatus === 'recent') {
+      return (b.updatedAt || 0) - (a.updatedAt || 0) || (b.id || '').localeCompare(a.id || '');
+    }
     const ta = a.due ? new Date(a.due).getTime() : Infinity;
     const tb = b.due ? new Date(b.due).getTime() : Infinity;
     return ta - tb;
@@ -97,6 +99,18 @@ function fmtRemain(ms) {
   const h = Math.floor(s / 3600); s -= h * 3600;
   const m = Math.floor(s / 60); const sec = s - m * 60;
   return d + '天 ' + h + '时 ' + m + '分 ' + sec + '秒';
+}
+
+function concreteSourceUrl(value) {
+  if (!value) return '';
+  try {
+    const u = new URL(value);
+    if (!/^https?:$/.test(u.protocol)) return '';
+    if (u.hostname === 'mp.weixin.qq.com' && (!u.pathname || u.pathname === '/')) return '';
+    return u.href;
+  } catch (e) {
+    return '';
+  }
 }
 
 function startTicker(root) {
@@ -198,10 +212,12 @@ function cardHtml(it) {
   const cat = CATS[it.category] || CATS.other;
   const ms = remainMs(it.due);
   const over = ms != null && ms <= 0;
-  const dueStr = it.due ? fmtDue(it.due) : '未设截止';
-  const ext = it.sourceUrl
-    ? '<a class="track-ext" href="' + esc(it.sourceUrl) + '" target="_blank" rel="noopener">' + icon('external') + '</a>'
-    : '';
+  const dueStr = it.due ? fmtDue(it.due) : '截止时间待确认';
+  const sourceUrl = concreteSourceUrl(it.sourceUrl);
+  const ext = sourceUrl
+    ? '<a class="track-ext" href="' + esc(sourceUrl) + '" target="_blank" rel="noopener" title="打开原文">' + icon('external') + '打开原文</a>'
+    : '<span class="track-source-missing">原文链接待补录</span>';
+  const source = it.sourceName || (it.sourceType === 'wechat' ? '微信公众号' : it.dept || '来源待补录');
   return '<div class="track-card' + (over ? ' is-over' : '') + '" style="--c:' + cat.color + '">' +
     '<div class="track-card-top">' +
       '<span class="track-cat">' + esc(cat.label) + '</span>' +
@@ -211,7 +227,7 @@ function cardHtml(it) {
       '</div>' +
     '</div>' +
     '<div class="track-title">' + esc(it.title || '未命名') + ext + '</div>' +
-    '<div class="track-meta">' + esc(it.dept || '未知部门') + ' · 截止 ' + esc(dueStr) + (it.region ? ' · ' + esc(REGION_LABEL[it.region] || it.region) : '') + '</div>' +
+    '<div class="track-meta">' + esc(it.dept || '未知部门') + ' · 来源 ' + esc(source) + ' · 截止 ' + esc(dueStr) + (it.region ? ' · ' + esc(REGION_LABEL[it.region] || it.region) : '') + '</div>' +
     (it.desc ? '<div class="track-desc">' + esc(it.desc) + '</div>' : '') +
     '<div class="track-time">' +
       '<span class="track-remain" data-due="' + esc(it.due || '') + '">' + fmtRemain(ms) + '</span>' +

@@ -1,7 +1,10 @@
 {
   "name": "personal-workbench",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "个人工作平台：项目进度 / 每日政策汇总 / 常用网站 / AI助理 / 文档管理",
-  "scripts": { "start": "node server/index.js" }
+  "description": "小鱼崽工作台：项目进度 / 项目追踪 / 数据源 / 每日新闻 / 知识产权 / 常用网站 / AI助理 / 文档管理",
+  "scripts": { "start": "node server/index.js" },
+  "dependencies": {
+    "@cloudbase/node-sdk": "^3.10.0"
+  }
 }
