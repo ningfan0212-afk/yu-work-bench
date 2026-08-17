@@ -124,18 +124,18 @@ async function syncOne(id, btn) {
 async function syncAll(root) {
   if (syncing) return;
   syncing = true;
-  const list = items.filter(it => it.enabled !== false);
-  if (!list.length) { toast('没有已启用的数据源', 'danger'); syncing = false; return; }
-  let added = 0, skipped = 0;
-  for (const it of list) {
-    try {
-      const r = await api('/sources/' + it.id + '/sync', { method: 'POST' });
-      added += r.added || 0; skipped += r.skipped || 0;
-    } catch (e) { toast(it.name + '：' + e.message, 'danger'); }
+  try {
+    const r = await api('/sync-all', { method: 'POST' });
+    const s = r.summary || {};
+    const fail = (s.fail || 0);
+    const msg = '全部同步完成：新增 ' + (s.added || 0) + ' · 成功 ' + (s.ok || 0) + ' 源' + (fail ? ' · 失败 ' + fail + ' 源' : '');
+    toast(msg, fail ? 'danger' : 'ok');
+  } catch (e) {
+    toast('同步失败：' + e.message, 'danger');
+  } finally {
+    syncing = false;
+    await load(root);
   }
-  toast('全部同步完成：新增 ' + added + ' · 跳过 ' + skipped, 'ok');
-  syncing = false;
-  await load(root);
 }
 
 async function load(root) {

@@ -16,6 +16,7 @@ function fetchNative(targetUrl, timeoutMs) {
       try { parsed = new URL(u); } catch (e) { return reject(new Error('URL 非法')); }
       const lib = parsed.protocol === 'http:' ? http : https;
       const req = lib.get(u, {
+        family: 4, // 强制 IPv4：部分政府站解析出 IPv6，容器无 IPv6 出口会 ENETUNREACH
         headers: { 'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml,*/*' },
         rejectUnauthorized: false,
         timeout: timeoutMs,
@@ -43,10 +44,14 @@ function fetchNative(targetUrl, timeoutMs) {
 
 function fetchCurl(url, timeoutMs) {
   return new Promise((resolve, reject) => {
-    execFile('curl', ['-sL', '--max-time', String(Math.ceil(timeoutMs / 1000)), '-A', UA, url],
+    execFile('curl', ['-sL', '-4', '--max-time', String(Math.ceil(timeoutMs / 1000)), '-A', UA, url],
       { maxBuffer: 16 * 1024 * 1024, windowsHide: true },
-      (err, stdout) => {
-        if (err) return reject(new Error('curl 抓取失败'));
+      (err, stdout, stderr) => {
+        if (err) {
+          const code = err.code !== undefined ? ` exit=${err.code}` : '';
+          const detail = stderr ? String(stderr).trim().slice(0, 200) : (err.message || '');
+          return reject(new Error(`curl 抓取失败${code}：${detail}`));
+        }
         if (!stdout || stdout.length < 50) return reject(new Error('curl 返回为空'));
         resolve(stdout);
       });
@@ -54,12 +59,22 @@ function fetchCurl(url, timeoutMs) {
 }
 
 // 优先 Node 原生 http(s)；遇到 TLS/网络握手异常（内网 MITM 代理常见）回退 curl
+// 深圳政务云（*.sz.gov.cn）对云机房 IP 的 443 做 TLS 风控，但 80 明文放行 → https 失败后降级 http 再试
 function fetchText(targetUrl, timeoutMs = 12000) {
-  return fetchNative(targetUrl, timeoutMs).catch(err => {
-    const msg = String(err && err.message || '');
-    if (/EPROTO|SSL|TLS|ECONNRESET|bad ecpoint|certificate/i.test(msg)) return fetchCurl(targetUrl, timeoutMs);
-    throw err;
-  });
+  const tryFetch = (u, useCurl) => {
+    const f = useCurl ? fetchCurl : fetchNative;
+    return f(u, timeoutMs).catch(err => {
+      const msg = String(err && err.message || '');
+      if (!useCurl && /EPROTO|SSL|TLS|ECONNRESET|bad ecpoint|certificate|ENETUNREACH|EAI_AGAIN|ETIMEDOUT|ENOTFOUND|EHOSTUNREACH/i.test(msg)) {
+        return tryFetch(u, true); // 原生失败（网络/TLS）→ 走 curl 回退
+      }
+      if (u.startsWith('https://')) {
+        return tryFetch('http://' + u.slice(8), useCurl); // https 被风控 → 降级 http 明文
+      }
+      throw err;
+    });
+  };
+  return tryFetch(targetUrl, false);
 }
 
 function absoluteUrl(href, base) {
@@ -105,13 +120,18 @@ function parseArticle(html) {
     m = html.match(/<title>([^<]+)<\/title>/i);
     if (m) title = m[1].replace(/\s*[-_|].*$/, '').trim();
   }
-  const txt = html.replace(/<[^>]+>/g, ' ');
+  const txt = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ');
   let due = '';
-  const dm = txt.match(/(?:截止|申报截止|受理截止|报名截止|办理截止)[^0-9]{0,24}?(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+  const fullDate = /(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/;
+  const monthDay = /(\d{1,2})\s*月\s*(\d{1,2})\s*日?/;
+  const deadlinePhrase = /(?:截止|申报截止|受理截止|报名截止|办理截止|截止到|截至|受理至|申报至)/;
+  const context = txt.match(new RegExp(deadlinePhrase.source + '[^\\n]{0,40}'))?.[0] || '';
+  const dm = context.match(fullDate) || txt.match(new RegExp(fullDate.source + '[^\\n]{0,12}(?:前|之前|止|截止|办理)'));
   if (dm) due = `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}`;
   else {
-    const dm2 = txt.match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})(?:\s*日)?\s*(?:前|之前|止|截止|办理)/);
-    if (dm2) due = `${dm2[1]}-${dm2[2].padStart(2, '0')}-${dm2[3].padStart(2, '0')}`;
+    const mdContext = context || txt.match(new RegExp(monthDay.source + '[^\\n]{0,12}(?:前|之前|止|截止|办理)'))?.[0] || '';
+    const dm2 = mdContext.match(monthDay);
+    if (dm2) due = `${new Date().getFullYear()}-${dm2[1].padStart(2, '0')}-${dm2[2].padStart(2, '0')}`;
   }
   return { title, due };
 }

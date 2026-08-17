@@ -3,23 +3,37 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>小鱼崽工作台</title>
+  <title>小鱼崽の工作台</title>
   <link rel="stylesheet" href="/css/style.css" />
+  <!-- 艺术字体（毛笔楷体，CDN 加载失败时回退系统楷体） -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=ZCOOL+XiaoWei&display=swap" rel="stylesheet" />
+  <!-- 已登录时立即在根元素标记 .authed，CSS 隐藏登录页：刷新不闪登录页（模块脚本 defer 加载期间也生效） -->
+  <script>
+    try { if (localStorage.getItem('wb_token')) document.documentElement.classList.add('authed'); } catch (e) {}
+  </script>
 </head>
 <body>
   <!-- 登录视图 -->
   <div id="login-view" class="login-view">
     <div class="login-card">
       <div class="login-logo" data-icon="logo"></div>
-      <h1>小鱼崽工作台</h1>
+      <h1>小鱼崽<span class="brand-of">の</span>工作台</h1>
       <p class="login-sub">项目 · 政策 · 知识产权 · 网站 · AI · 文档，一站搞定</p>
       <form id="login-form">
-        <input id="login-user" type="text" placeholder="账号" autocomplete="username" value="admin" />
-        <input id="login-pass" type="password" placeholder="密码" autocomplete="off" />
+        <input id="login-user" type="text" placeholder="账号" autocomplete="username" />
+        <div class="password-wrap">
+          <input id="login-pass" type="password" placeholder="密码" autocomplete="off" />
+          <button type="button" id="toggle-login-pass" class="toggle-pwd" title="显示密码">👁</button>
+        </div>
         <button type="submit">登录</button>
         <div id="login-error" class="login-error"></div>
+        <div class="login-foot">
+          没有账号？<a href="#" id="register-link">立即注册</a>
+        </div>
       </form>
-      <p class="login-hint">示例账号：admin / admin123</p>
+      <div id="login-version" class="login-version">v—</div>
     </div>
   </div>
 
@@ -27,31 +41,41 @@
   <div id="app-view" class="app-view hidden">
     <aside class="sidebar">
       <div class="brand">
-        <span class="brand-icon" data-icon="logo"></span>
-        <span class="brand-name">小鱼崽工作台</span>
+        <span class="brand-name">小鱼崽<span class="brand-of">の</span>工作台</span>
       </div>
       <nav class="nav" id="nav">
-        <a class="nav-item" data-route="projects" href="#/projects"><span class="nav-ico" data-icon="projects"></span>项目进度</a>
-        <a class="nav-item" data-route="tracking" href="#/tracking"><span class="nav-ico" data-icon="track"></span>项目追踪</a>
-        <a class="nav-item" data-route="sources" href="#/sources"><span class="nav-ico" data-icon="sources"></span>数据源</a>
-        <a class="nav-item" data-route="policies" href="#/policies"><span class="nav-ico" data-icon="policies"></span>每日新闻</a>
-        <a class="nav-item" data-route="ip" href="#/ip"><span class="nav-ico" data-icon="ip"></span>知识产权</a>
-        <a class="nav-item" data-route="links" href="#/links"><span class="nav-ico" data-icon="links"></span>常用网站</a>
-        <a class="nav-item" data-route="ai" href="#/ai"><span class="nav-ico" data-icon="ai"></span>AI助理</a>
-        <a class="nav-item" data-route="docs" href="#/docs"><span class="nav-ico" data-icon="docs"></span>文档管理</a>
+        <div class="nav-item" data-route="projects"><span class="nav-drag-handle" title="拖动调整顺序" aria-label="拖动调整顺序">⋮⋮</span><button class="nav-link" type="button" data-route-link="projects"><span class="nav-ico" data-icon="projects"></span>项目进度</button></div>
+        <div class="nav-item" data-route="tracking"><span class="nav-drag-handle" title="拖动调整顺序" aria-label="拖动调整顺序">⋮⋮</span><button class="nav-link" type="button" data-route-link="tracking"><span class="nav-ico" data-icon="track"></span>项目追踪</button></div>
+        <div class="nav-item" data-route="sources"><span class="nav-drag-handle" title="拖动调整顺序" aria-label="拖动调整顺序">⋮⋮</span><button class="nav-link" type="button" data-route-link="sources"><span class="nav-ico" data-icon="sources"></span>数据源</button></div>
+        <div class="nav-item" data-route="policies"><span class="nav-drag-handle" title="拖动调整顺序" aria-label="拖动调整顺序">⋮⋮</span><button class="nav-link" type="button" data-route-link="policies"><span class="nav-ico" data-icon="policies"></span>每日新闻</button></div>
+        <div class="nav-item" data-route="ip"><span class="nav-drag-handle" title="拖动调整顺序" aria-label="拖动调整顺序">⋮⋮</span><button class="nav-link" type="button" data-route-link="ip"><span class="nav-ico" data-icon="ip"></span>知识产权</button></div>
+        <div class="nav-item" data-route="links"><span class="nav-drag-handle" title="拖动调整顺序" aria-label="拖动调整顺序">⋮⋮</span><button class="nav-link" type="button" data-route-link="links"><span class="nav-ico" data-icon="links"></span>常用网站</button></div>
+        <div class="nav-item" data-route="ai"><span class="nav-drag-handle" title="拖动调整顺序" aria-label="拖动调整顺序">⋮⋮</span><button class="nav-link" type="button" data-route-link="ai"><span class="nav-ico" data-icon="ai"></span>AI助理</button></div>
+        <div class="nav-item" data-route="reports"><span class="nav-drag-handle" title="拖动调整顺序" aria-label="拖动调整顺序">⋮⋮</span><button class="nav-link" type="button" data-route-link="reports"><span class="nav-ico" data-icon="fileText"></span>立项报告</button></div>
+        <div class="nav-item" data-route="users" data-admin-only><span class="nav-drag-handle" title="拖动调整顺序" aria-label="拖动调整顺序">⋮⋮</span><button class="nav-link" type="button" data-route-link="users"><span class="nav-ico" data-icon="users"></span>用户管理</button></div>
       </nav>
-      <div class="sidebar-foot">
-        <div class="user-box" id="user-box"></div>
-        <button id="logout-btn" class="logout-btn"><span data-icon="logout"></span>退出登录</button>
-      </div>
+      <div class="sidebar-foot">小鱼崽工作台 · 一站搞定</div>
     </aside>
     <main class="content">
       <header class="topbar">
-        <div class="topbar-left">
-          <div class="tb-ico" id="tb-ico"></div>
-          <h2 id="view-title">项目进度</h2>
+        <!-- 第一行：系统栏（左：空白 / 右：版本 + 账户 + 主题 + 退出） -->
+        <div class="topbar-system">
+          <div class="topbar-system-left"></div>
+          <div class="topbar-system-right">
+            <span id="header-version" class="version-badge">v—</span>
+            <div id="account-mount" class="account-mount"></div>
+            <button id="theme-toggle-btn" type="button" class="top-btn theme-toggle-btn" title="切换暗色/亮色主题"><span id="theme-toggle-ico" data-icon="moon"></span></button>
+            <button id="logout-btn" class="top-btn"><span data-icon="logout"></span>退出</button>
+          </div>
         </div>
-        <div id="view-actions" class="view-actions"></div>
+        <!-- 第二行：页面栏（图标+标题 左 / 视图操作按钮 右） -->
+        <div class="topbar-page">
+          <div class="topbar-left">
+            <div class="tb-ico" id="tb-ico"></div>
+            <h2 id="view-title">项目进度</h2>
+          </div>
+          <div id="view-actions" class="view-actions"></div>
+        </div>
       </header>
       <section id="view" class="view"></section>
     </main>
